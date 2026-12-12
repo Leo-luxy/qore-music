@@ -1,0 +1,43 @@
+diff --git a/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioFloatingSearch.kt b/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioFloatingSearch.kt
+--- a/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioFloatingSearch.kt
++++ b/glasmio-scaffold/src/main/java/io/github/neoruaa/glasmio/scaffold/GlasmioFloatingSearch.kt
+@@ -382,7 +382,7 @@
+     onReselect, modifier, detachTrailingItem, compactSize, backdrop, onItemBoundsChanged,
+ )
+ 
+-/** The horizontal layout centers joined items and places detached controls at the host's start and end. */
++/** Detached horizontal controls reserve [horizontalAccessorySpace] between their surfaces when possible. */
+ @Composable
+ fun <T> GlasmioNavigationBarWithTrailingItem(
+     items: List<GlasmioTabItem<T>>,
+@@ -398,6 +398,8 @@
+     compactSize: Dp = CompactBottomControlSize,
+     backdrop: Backdrop = LocalGlassBackdrop.current,
+     onItemBoundsChanged: ((T, Rect) -> Unit)? = null,
++    horizontalAccessorySpace: Dp = 0.dp,
++    onExpandedMainWidthChanged: ((Int) -> Unit)? = null,
+ ) {
+     require(items.isNotEmpty()) { "At least one main navigation item is required." }
+     require(items.none { it.key == trailingItem.key }) { "The trailing item key must be unique." }
+@@ -484,11 +486,20 @@
+             val height = surfaceHeight.roundToPx()
+             val auxiliaryWidth = height
+             val gap = 8.dp.roundToPx()
+-            val availableMainWidth = if (detachTrailingItem) (width - auxiliaryWidth - gap).coerceAtLeast(1) else width
++            val availableMainWidth = when {
++                !detachTrailingItem -> width
++                isHorizontal && horizontalAccessorySpace > 0.dp -> {
++                    val available = (width - auxiliaryWidth - gap).coerceAtLeast(1)
++                    (width - auxiliaryWidth - horizontalAccessorySpace.roundToPx())
++                        .coerceIn(compactSize.roundToPx().coerceIn(1, available), available)
++                }
++                else -> (width - auxiliaryWidth - gap).coerceAtLeast(1)
++            }
+             val mainConstraints = if (isHorizontal) {
+                 Constraints(maxWidth = availableMainWidth, minHeight = height, maxHeight = height)
+             } else Constraints.fixed(availableMainWidth, height)
+             val main = measurables[0].measure(mainConstraints)
++            onExpandedMainWidthChanged?.invoke(main.width)
+             val auxiliary = measurables[1].measure(Constraints.fixed(auxiliaryWidth, height))
+             layout(width, height) {
+                 val progress = if (detachTrailingItem) 0f else compactProgress.value.coerceIn(0f, 1f)

@@ -1,0 +1,18 @@
+package com.ljyh.mei.data.model.room
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "cached_lyric")
+data class CachedLyric(
+    @PrimaryKey val songId: String,
+    val content: String,
+    val translation: String?,
+    val isVerbatim: Boolean,
+    val isPureMusic: Boolean,
+    val sourceName: String,
+    val parserType: String,
+    val updatedAt: Long,
+    @ColumnInfo(defaultValue = "NULL") val qqSongId: String? = null,
+)
