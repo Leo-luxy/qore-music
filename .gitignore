@@ -24,3 +24,4 @@ temp/
 /ncm_workspace
 /accounts
 /.local-research/
+*.jks
