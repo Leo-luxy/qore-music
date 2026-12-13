@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,15 +33,20 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.capsule.ContinuousRoundedRectangle
+import com.ljyh.mei.R
+import com.ljyh.mei.constants.LyricTranslationEnabledKey
 import com.ljyh.mei.constants.PlayerActionKey
 import com.ljyh.mei.playback.PlayMode
 import com.ljyh.mei.playback.SleepTimerState
@@ -59,6 +65,7 @@ fun PlayerActionToolbar(
     modifier: Modifier = Modifier,
     lyricsVisible: Boolean,
     queueVisible: Boolean = false,
+    showTranslationToggle: Boolean = false,
     onLyricClick: () -> Unit,
     onPlaylistClick: () -> Unit,
     onSleepTimerClick: () -> Unit,
@@ -96,6 +103,8 @@ fun PlayerActionToolbar(
 
     val sleepTimer = playerConnection.service.sleepTimer
     val sleepTimerEnabled = sleepTimer.isActive
+    val (translationEnabled, setTranslationEnabled) = rememberPreference(LyricTranslationEnabledKey, true)
+    var renderedTranslationToggle = false
 
     Spacer(Modifier.height(16.dp))
 
@@ -136,6 +145,14 @@ fun PlayerActionToolbar(
                         pressedAlpha = pressedAlpha,
                         onClick = onLyricClick
                     )
+                    if (showTranslationToggle && !renderedTranslationToggle) {
+                        renderedTranslationToggle = true
+                        PlayerTranslationToggleButton(
+                            enabled = translationEnabled,
+                            pressedAlpha = pressedAlpha,
+                            onClick = { setTranslationEnabled(!translationEnabled) },
+                        )
+                    }
                 }
 
                 PlayerAction.SLEEP_TIMER -> {
@@ -235,7 +252,61 @@ fun PlayerActionToolbar(
                 }
             }
         }
+        if (showTranslationToggle && !renderedTranslationToggle) {
+            PlayerTranslationToggleButton(
+                enabled = translationEnabled,
+                pressedAlpha = pressedAlpha,
+                onClick = { setTranslationEnabled(!translationEnabled) },
+            )
+        }
 
+    }
+}
+
+@Composable
+internal fun PlayerTranslationToggleButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    pressedAlpha: Float = 0.6f,
+) {
+    val description = stringResource(R.string.lyrics_translation)
+    ShadowedIconButton(
+        modifier = modifier.semantics {
+            selected = enabled
+            contentDescription = description
+        },
+        onClick = onClick,
+        pressedAlpha = pressedAlpha,
+        dimOnPress = !enabled,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .then(
+                    if (enabled) Modifier.graphicsLayer {
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    } else Modifier.border(1.2.dp, Color.White, CircleShape)
+                )
+                .background(if (enabled) Color.White else Color.Transparent, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.lyrics_translation_short),
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .then(
+                        if (enabled) Modifier.graphicsLayer {
+                            blendMode = BlendMode.DstOut
+                            compositingStrategy = CompositingStrategy.Offscreen
+                        } else Modifier
+                    ),
+            )
+        }
     }
 }
 

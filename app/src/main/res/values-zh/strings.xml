@@ -496,6 +496,7 @@
     <string name="lyrics_style_skyline">Skyline</string>
     <string name="lyrics_content">内容</string>
     <string name="lyrics_translation">翻译歌词</string>
+    <string name="lyrics_translation_short">译</string>
     <string name="lyrics_romanization">罗马音</string>
     <string name="lyrics_animation">动画</string>
     <string name="lyrics_glow">焦点行发光</string>
@@ -889,6 +890,7 @@
     <string name="lyric_selection_empty">没有找到歌词来源</string>
     <string name="lyric_selection_delay">歌词延迟</string>
     <string name="lyric_selection_offset">%1$+.1f 秒</string>
+    <string name="lyric_selection_offset_zero">0.0 秒</string>
     <string name="lyric_selection_earlier">−0.5 秒</string>
     <string name="lyric_selection_later">+0.5 秒</string>
     <string name="lyric_selection_delay_hint">负值提前，正值延后，仅对这首歌生效。</string>

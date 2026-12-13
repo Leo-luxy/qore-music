@@ -171,8 +171,18 @@ class TTMLParser(
         keyedTranslation: String?,
         transliteration: List<ITunesPhonetic>?,
     ): KaraokeLine.AccompanimentKaraokeLine? {
-        val syllables = parseSyllablesFromChildren(bgSpan.children).withTransliteration(transliteration)
-        if (syllables.isEmpty()) return null
+        val bgStart = bgSpan.attr("begin")?.parseAsTime()
+        val bgEnd = bgSpan.attr("end")?.parseAsTime()
+        val parsedSyllables = parseSyllablesFromChildren(bgSpan.children).withTransliteration(transliteration)
+        val syllables = if (parsedSyllables.isNotEmpty()) {
+            parsedSyllables
+        } else {
+            val fallbackText = decodeXmlEntities(extractAllText(bgSpan)).trim()
+            if (fallbackText.isEmpty() || bgStart == null || bgEnd == null || bgEnd <= bgStart) {
+                return null
+            }
+            listOf(KaraokeSyllable(fallbackText, bgStart, bgEnd))
+        }
 
         val bgTranslation =
             bgSpan.children.firstOrNull { it.hasRole("x-translation") }?.text?.trim()
@@ -182,8 +192,8 @@ class TTMLParser(
             syllables = syllables,
             translation = bgTranslation,
             alignment = alignment ?: KaraokeAlignment.Start,
-            start = bgSpan.attr("begin")?.parseAsTime() ?: syllables.first().start,
-            end = bgSpan.attr("end")?.parseAsTime() ?: syllables.last().end
+            start = bgStart ?: syllables.first().start,
+            end = bgEnd ?: syllables.last().end
         )
     }
 

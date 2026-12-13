@@ -118,6 +118,17 @@ fun mergeLyrics(
     )
 
 
+internal fun LyricData.hasAnyTranslation(): Boolean = lyricLine.lines.any { line ->
+    when (line) {
+        is SyncedLine -> !line.translation.isNullOrBlank()
+        is KaraokeLine.MainKaraokeLine ->
+            !line.translation.isNullOrBlank() ||
+                line.accompanimentLines.orEmpty().any { !it.translation.isNullOrBlank() }
+        is KaraokeLine -> !line.translation.isNullOrBlank()
+        else -> false
+    }
+}
+
 fun String.parseAsTime(): Int {
     // A one-, two-, or three-digit fraction represents tenths, hundredths, or milliseconds.
     fun fractionMillis(part: String): Int = part.padEnd(3, '0').take(3).toIntOrNull() ?: 0

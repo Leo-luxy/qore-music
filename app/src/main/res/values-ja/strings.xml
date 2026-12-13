@@ -491,6 +491,7 @@
   <string name="lyrics_style_skyline">スカイライン</string>
   <string name="lyrics_content">コンテンツ</string>
   <string name="lyrics_translation">翻訳</string>
+  <string name="lyrics_translation_short">訳</string>
   <string name="lyrics_romanization">ローマ字</string>
   <string name="lyrics_animation">アニメーション</string>
   <string name="lyrics_glow">フォーカス行のグロー</string>
@@ -884,6 +885,7 @@
   <string name="lyric_selection_empty">歌詞のソースが見つかりません</string>
   <string name="lyric_selection_delay">歌詞の遅延</string>
   <string name="lyric_selection_offset">%1$+.1f s</string>
+  <string name="lyric_selection_offset_zero">0.0 s</string>
   <string name="lyric_selection_earlier">−0.5 秒</string>
   <string name="lyric_selection_later">+0.5 秒</string>
   <string name="lyric_selection_delay_hint">マイナスは早め、プラスは遅めです。この曲に保存されます。</string>

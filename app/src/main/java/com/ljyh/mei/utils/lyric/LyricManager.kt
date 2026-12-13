@@ -689,11 +689,13 @@ class LyricManager @Inject constructor(
             return
         }
         try {
-            _lyricData.value = data.withTimingOffset(offsetMs)
+            _lyricData.value = data.withTimingOffset(effectiveLyricOffsetMs(offsetMs))
         } catch (e: IllegalArgumentException) {
             Timber.w(e, "Discarding an unsupported lyric timing offset")
             _lyricOffsetMs.value = 0
-            _lyricData.value = data
+            _lyricData.value = runCatching {
+                data.withTimingOffset(DefaultLyricBaselineOffsetMs)
+            }.getOrDefault(data)
             val songId = currentSongId ?: return
             scope.launch {
                 settingsMutex.withLock {
@@ -898,7 +900,7 @@ class LyricManager @Inject constructor(
                     rawLyricData.source != LyricSource.Empty
                 ) {
                     try {
-                        rawLyricData.withTimingOffset(offsetMs)
+                        rawLyricData.withTimingOffset(effectiveLyricOffsetMs(offsetMs))
                     } catch (e: IllegalArgumentException) {
                         Timber.w(e, "Ignoring an unsupported lyric timing adjustment")
                         return@withLock
@@ -1039,9 +1041,11 @@ class LyricManager @Inject constructor(
                         ?.let { lyrics ->
                             withContext(Dispatchers.Default) {
                                 try {
-                                    lyrics.withTimingOffset(settings.offsetMs)
+                                    lyrics.withTimingOffset(effectiveLyricOffsetMs(settings.offsetMs))
                                 } catch (_: IllegalArgumentException) {
-                                    lyrics
+                                    runCatching {
+                                        lyrics.withTimingOffset(DefaultLyricBaselineOffsetMs)
+                                    }.getOrDefault(lyrics)
                                 }
                             }
                         }
