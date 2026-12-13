@@ -1,0 +1,61 @@
+name: Release Qore Music Desktop
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.1.0)"
+        required: true
+        default: "v1.1.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist:mac
+      - name: Upload macOS artifacts to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --title "Qore Music Desktop $RELEASE_TAG" --notes "Qore Music Desktop $RELEASE_TAG (Windows + macOS arm64/x64)"
+          fi
+          gh release upload "$RELEASE_TAG" release/*.dmg release/*.zip --clobber
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - run: npm install
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist:win
+      - name: Upload Windows installer to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          if (-not (gh release view "$env:RELEASE_TAG" 2>$null)) {
+            gh release create "$env:RELEASE_TAG" --title "Qore Music Desktop $env:RELEASE_TAG" --notes "Qore Music Desktop $env:RELEASE_TAG (Windows + macOS arm64/x64)"
+          }
+          $files = Get-ChildItem -Path release -Filter "*.exe" | ForEach-Object { $_.FullName }
+          if ($files) { gh release upload "$env:RELEASE_TAG" @files --clobber }
