@@ -95,6 +95,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.media3.common.util.UnstableApi
+import com.ljyh.mei.utils.lyric.hasAnyTranslation
 import io.github.neoruaa.glasmio.glass.render.Backdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.LayerBackdrop
 import io.github.neoruaa.glasmio.glass.render.backdrops.layerBackdrop
@@ -769,6 +770,7 @@ fun AppleMusicPlayer(
                                 playerConnection = stateContainer.playerConnection,
                                 lyricsVisible = showLyrics,
                                 queueVisible = showQueue,
+                                hasTranslation = lyricLine.hasAnyTranslation(),
                                 onLyricClick = {
                                     page = if (showLyrics) AppleMusicPlayerPage.Artwork else AppleMusicPlayerPage.Lyrics
                                 },

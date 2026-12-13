@@ -62,14 +62,17 @@ import androidx.media3.common.Player
 import com.kyant.shapes.Capsule
 import com.ljyh.mei.R
 import com.ljyh.mei.constants.LoopPlaybackKey
+import com.ljyh.mei.constants.LyricTranslationEnabledKey
 import com.ljyh.mei.ui.component.player.component.LyricScreen
 import com.ljyh.mei.ui.component.player.component.PlayerControls
 import com.ljyh.mei.ui.component.player.component.PlayerPageActionButton
 import com.ljyh.mei.ui.component.player.component.PlayerProgressSection
+import com.ljyh.mei.ui.component.player.component.PlayerTranslationToggleButton
 import com.ljyh.mei.ui.component.player.overlay.PlayerOverlayHandler
 import com.ljyh.mei.ui.component.player.state.PlayerStateContainer
 import com.ljyh.mei.ui.component.sheet.LocalPlayerSheet
 import com.ljyh.mei.ui.component.utils.rememberDeviceInfo
+import com.ljyh.mei.utils.lyric.hasAnyTranslation
 import com.ljyh.mei.utils.rememberPreference
 import io.github.neoruaa.glasmio.glass.LocalBlurBackdrop
 import io.github.neoruaa.glasmio.glass.LocalGlassBackdrop
@@ -395,6 +398,7 @@ fun AppleMusicTabletLayout(
                         },
                     )
                 }
+                val (translationEnabled, setTranslationEnabled) = rememberPreference(LyricTranslationEnabledKey, true)
                 Row(
                     Modifier.align(Alignment.BottomEnd)
                         .padding(end = actionEnd, bottom = actionBottom)
@@ -402,6 +406,12 @@ fun AppleMusicTabletLayout(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (showDetail && !isShowingPlaylist && lyricLine.hasAnyTranslation()) {
+                        PlayerTranslationToggleButton(
+                            enabled = translationEnabled,
+                            onClick = { setTranslationEnabled(!translationEnabled) },
+                        )
+                    }
                     PlayerPageActionButton(
                         systemName = if (showDetail && !isShowingPlaylist) "quote.bubble.fill" else "quote.bubble",
                         contentDescription = stringResource(R.string.player_action_lyrics),

@@ -1,6 +1,7 @@
 package com.ljyh.mei.utils.lyric
 
 import com.ljyh.mei.data.model.qq.u.emptyData
+import com.ljyh.mei.ui.component.player.component.effectiveSyllableLiftStart
 import com.ljyh.mei.ui.component.player.component.karaokeLiftOffset
 import com.ljyh.mei.ui.model.LyricData
 import com.ljyh.mei.ui.model.LyricSource
@@ -934,7 +935,7 @@ class LyricUpdateSelectionTest {
         val line = renderLine(1_000, 1_050, "字")
         val window = requireNotNull(karaokeRenderTimeWindow(line))
 
-        assertEquals(984, window.first)
+        assertEquals(1_000 - KaraokeFirstSyllableLiftLeadMs - 16, window.first)
         assertEquals(3_410, window.last)
         assertFalse(window.canChangeAt(window.first - 1))
         assertTrue(window.canChangeAt(window.first))
@@ -990,7 +991,7 @@ class LyricUpdateSelectionTest {
             KaraokeSyllable("back ", 300, 1_000, phonetic = "back"),
         ))
         val window = requireNotNull(karaokeRenderTimeWindow(shifted))
-        assertEquals(-516, window.first)
+        assertEquals(-500 - KaraokeFirstSyllableLiftLeadMs - 16, window.first)
         assertEquals(3_360, window.last)
         assertEquals(window.first, window.sample(-10_000))
         assertEquals(window.last, window.sample(10_000))
@@ -1026,6 +1027,93 @@ class LyricUpdateSelectionTest {
             renderLine((1 shl 24) - 700, (1 shl 24) - 16),
         )
         for (line in cases) assertNull(karaokeRenderTimeWindow(line))
+    }
+
+    @Test
+    fun ttmlParsesPlainTextBackgroundVocalsWithoutNestedSyllableSpans() {
+        val ttml = """
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+              <body>
+                <div>
+                  <p begin="00:10.000" end="00:14.000">
+                    <span begin="00:10.000" end="00:12.000">Main</span>
+                    <span ttm:role="x-bg" begin="00:12.100" end="00:13.800">(echo vocal)</span>
+                  </p>
+                </div>
+              </body>
+            </tt>
+        """.trimIndent()
+
+        val main = TTMLParser().parse(ttml).lines.single() as KaraokeLine.MainKaraokeLine
+        val bg = main.accompanimentLines!!.single()
+        assertEquals("(echo vocal)", bg.syllables.joinToString("") { it.content })
+        assertEquals(12_100, bg.start)
+        assertEquals(13_800, bg.end)
+    }
+
+    @Test
+    fun defaultBaselineOffsetIsMinus300MsWhileZeroDisplaysAsZero() {
+        assertEquals(-300, DefaultLyricBaselineOffsetMs)
+        assertEquals(-300, effectiveLyricOffsetMs(0))
+        assertEquals(-800, effectiveLyricOffsetMs(-500))
+        assertEquals(200, effectiveLyricOffsetMs(500))
+    }
+
+    @Test
+    fun firstSyllableStartsLiftingAheadOfPlaybackWhileFollowingSyllablesStayExact() {
+        val lineFirstStart = 5_000
+        val secondSyllableStart = 5_400
+
+        val liftedFirstStart = effectiveSyllableLiftStart(lineFirstStart, lineFirstStart)
+        assertEquals(lineFirstStart - KaraokeFirstSyllableLiftLeadMs, liftedFirstStart)
+        assertEquals(secondSyllableStart, effectiveSyllableLiftStart(secondSyllableStart, lineFirstStart))
+
+        val progressAtLineStart = (lineFirstStart - liftedFirstStart).toFloat() / KaraokeSyllableLiftSettleMs
+        assertTrue(karaokeLiftOffset(progressAtLineStart) < 0f)
+    }
+
+    @Test
+    fun hasAnyTranslationDetectsSyncedKaraokeAndBackgroundTranslations() {
+        val noTrans = LyricData(
+            isVerbatim = false,
+            lyricLine = SyncedLyrics(lines = listOf(SyncedLine("Hello", null, 0, 1_000))),
+        )
+        val blankTrans = LyricData(
+            isVerbatim = false,
+            lyricLine = SyncedLyrics(lines = listOf(SyncedLine("Hello", "   ", 0, 1_000))),
+        )
+        val syncedTrans = LyricData(
+            isVerbatim = false,
+            lyricLine = SyncedLyrics(lines = listOf(SyncedLine("Hello", "你好", 0, 1_000))),
+        )
+        val bgTrans = LyricData(
+            isVerbatim = true,
+            lyricLine = SyncedLyrics(
+                lines = listOf(
+                    KaraokeLine.MainKaraokeLine(
+                        syllables = listOf(KaraokeSyllable("Hey", 0, 1_000)),
+                        translation = null,
+                        alignment = KaraokeAlignment.Start,
+                        start = 0,
+                        end = 1_000,
+                        accompanimentLines = listOf(
+                            KaraokeLine.AccompanimentKaraokeLine(
+                                syllables = listOf(KaraokeSyllable("oh", 500, 900)),
+                                translation = "哦",
+                                alignment = KaraokeAlignment.Start,
+                                start = 500,
+                                end = 900,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertFalse(noTrans.hasAnyTranslation())
+        assertFalse(blankTrans.hasAnyTranslation())
+        assertTrue(syncedTrans.hasAnyTranslation())
+        assertTrue(bgTrans.hasAnyTranslation())
     }
 
     private fun recordingTimeline(

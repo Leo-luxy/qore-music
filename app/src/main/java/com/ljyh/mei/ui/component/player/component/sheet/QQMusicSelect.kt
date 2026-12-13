@@ -56,11 +56,14 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.kyant.capsule.ContinuousRoundedRectangle
 import com.ljyh.mei.R
+import com.ljyh.mei.constants.LyricTranslationEnabledKey
 import com.ljyh.mei.data.model.MediaMetadata
 import com.ljyh.mei.data.network.Resource
+import com.ljyh.mei.ui.component.MeiloXSwitch
 import com.ljyh.mei.ui.component.player.PlayerViewModel
 import io.github.neoruaa.glasmio.ui.GlasmioSheetButton
 import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
 import io.github.neoruaa.glasmio.ui.LocalGlasmioSheetContentPadding
 import io.github.neoruaa.glasmio.ui.glasmioGroupedListBackground
 import io.github.neoruaa.glasmio.scaffold.rememberGlasmioHeaderScrollEdge
@@ -78,6 +81,7 @@ import com.ljyh.mei.ui.model.LyricSource
 import com.ljyh.mei.utils.TimeUtils.formatDuration
 import com.ljyh.mei.utils.TimeUtils.formatSeconds
 import com.ljyh.mei.utils.lyric.hasDirectQQSongId
+import com.ljyh.mei.utils.rememberPreference
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -236,6 +240,7 @@ internal fun LyricSelectionSheet(
                 )
             }
             item(key = "timing") {
+                val (translationEnabled, setTranslationEnabled) = rememberPreference(LyricTranslationEnabledKey, true)
                 GlasmioGroupedList(Modifier.padding(top = 24.dp)) {
                     LyricTimingControls(
                         offsetMs = offsetMs,
@@ -243,6 +248,18 @@ internal fun LyricSelectionSheet(
                         onAdjustOffset = onAdjustOffset,
                         onResetOffset = onResetOffset,
                         onResetSource = onResetSource,
+                    )
+                    GlasmioListRow(
+                        title = stringResource(R.string.lyrics_translation),
+                        showDisclosure = false,
+                        showTopSeparator = true,
+                        onClick = { if (!closing) setTranslationEnabled(!translationEnabled) },
+                        trailing = {
+                            MeiloXSwitch(
+                                checked = translationEnabled,
+                                onCheckedChange = { if (!closing) setTranslationEnabled(it) },
+                            )
+                        },
                     )
                 }
             }
@@ -316,7 +333,11 @@ private fun LyricTimingControls(
                 Text(stringResource(R.string.lyric_selection_earlier))
             }
             Text(
-                stringResource(R.string.lyric_selection_offset, offsetMs / 1000.0),
+                if (offsetMs == 0) {
+                    stringResource(R.string.lyric_selection_offset_zero)
+                } else {
+                    stringResource(R.string.lyric_selection_offset, offsetMs / 1000.0)
+                },
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp).testTag("lyric-selection-offset"),
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.titleMedium,

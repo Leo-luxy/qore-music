@@ -9,6 +9,16 @@ import com.mocharealm.accompanist.lyrics.core.model.synced.UncheckedSyncedLine
 
 // Whole-millisecond ceiling of CASpringAnimation's 2.3432336412 s settling duration.
 internal const val KaraokeSyllableLiftSettleMs = 2_344
+internal const val KaraokeFirstSyllableLiftLeadMs = 250
+internal const val DefaultLyricBaselineOffsetMs = -300
+
+internal fun effectiveLyricOffsetMs(userOffsetMs: Int): Int {
+    val effective = userOffsetMs.toLong() + DefaultLyricBaselineOffsetMs
+    require(effective in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) {
+        "Lyric timing offset exceeds the supported range"
+    }
+    return effective.toInt()
+}
 
 /** Renderer time may stop changing only after every visible animation has saturated. */
 internal class KaraokeRenderTimeWindow(
@@ -40,7 +50,8 @@ internal fun karaokeRenderTimeWindow(line: KaraokeLine): KaraokeRenderTimeWindow
     var latestSyllable = Long.MIN_VALUE
     for (renderLine in renderLines) {
         if (renderLine.end <= renderLine.start || renderLine.syllables.isEmpty()) return null
-        first = minOf(first, renderLine.start.toLong())
+        val lineEarliestSyllable = renderLine.syllables.minOf { it.start.toLong() }
+        first = minOf(first, renderLine.start.toLong(), lineEarliestSyllable - KaraokeFirstSyllableLiftLeadMs)
         last = maxOf(last, renderLine.end.toLong())
         if (renderLine !== line) {
             first = minOf(first, renderLine.start.toLong() - 600L)

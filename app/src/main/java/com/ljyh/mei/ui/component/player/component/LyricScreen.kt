@@ -201,6 +201,15 @@ fun LyricScreen(
         fontWeight = FontWeight(translationWeight.coerceIn(100, 900)),
         textMotion = TextMotion.Animated,
     )
+    val accompanimentSize = if (floatingLyrics) {
+        translationSize
+    } else {
+        minOf(translationSize.value, primarySize.value).sp
+    }
+    val accompanimentTextStyle = mainTextStyle.copy(
+        fontSize = accompanimentSize,
+        fontWeight = FontWeight(translationWeight.coerceIn(100, 900)),
+    )
     val textMeasurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val mainLyricAnchor = mainLyricAnchorFraction ?: if (centerMainLyric || floatingLyrics) 0.5f else null
@@ -383,6 +392,7 @@ fun LyricScreen(
                                 lines[initialIndex], displayedLyrics.isVerbatim, mainTextStyle,
                                 romanizationEnabled, lyricWidthPx, textMeasurer, density, mainLyricAnchor,
                                 liftEnabled = liftEnabled, longToneEnabled = longToneEnabled,
+                                accompanimentStyle = accompanimentTextStyle,
                             ).roundToInt()
                         }
                         LazyListState(
@@ -399,7 +409,9 @@ fun LyricScreen(
                     var placementGeneration by remember(player) { mutableIntStateOf(0) }
                     var rowStagger by remember(player) { mutableStateOf<LyricRowStagger?>(null) }
                     var tappedLineIndex by remember(player) { mutableStateOf<Int?>(null) }
-                    val preparedLayouts = remember(lines, lyricWidthPx, mainTextStyle, romanizationEnabled, density) {
+                    val preparedLayouts = remember(
+                        lines, lyricWidthPx, mainTextStyle, accompanimentTextStyle, romanizationEnabled, density,
+                    ) {
                         mutableStateOf(emptyMap<Int, PreparedLine>())
                     }
                     var enterAtFullAlpha by remember(player) { mutableStateOf(promotedIncoming != null) }
@@ -424,7 +436,7 @@ fun LyricScreen(
                         }
                     }
                     LifecycleStartedEffect(player, keepAliveZonePx, focusOffsetPx, manualScroll, contentVisible, active, synchronizeEntryWithParent, hasKaraoke,
-                        mainLyricAnchor, lyricWidthPx, mainTextStyle, romanizationEnabled, displayedLyrics.isVerbatim,
+                        mainLyricAnchor, lyricWidthPx, mainTextStyle, accompanimentTextStyle, romanizationEnabled, displayedLyrics.isVerbatim,
                         textMeasurer, density, liftEnabled, longToneEnabled) {
                         if (!contentVisible || !active) return@LifecycleStartedEffect
                         rowStagger = null
@@ -525,7 +537,8 @@ fun LyricScreen(
                                 mainOffsets.getOrPut(index) {
                                     mainLyricAnchorOffset(lines[index], displayedLyrics.isVerbatim, mainTextStyle,
                                         romanizationEnabled, lyricWidthPx, textMeasurer, density, mainLyricAnchor,
-                                        preparedLayouts.value[index], liftEnabled, longToneEnabled).roundToInt()
+                                        preparedLayouts.value[index], liftEnabled, longToneEnabled,
+                                        accompanimentStyle = accompanimentTextStyle).roundToInt()
                                 }
                             }
                             var initialPositionPending = true
@@ -707,7 +720,7 @@ fun LyricScreen(
                                         if (index >= 0) {
                                             tappedLineIndex = index
                                             manualScroll.onLineSelected()
-                                            playerConnection.player.seekTo(line.start.toLong())
+                                            playerConnection.player.seekTo(line.start.toLong().coerceAtLeast(0L))
                                             onToggleControls?.invoke(true)
                                         }
                                     }
@@ -761,9 +774,7 @@ fun LyricScreen(
                                     .padding(vertical = lyricPadding)
                                     .clipToBounds(),
                                 normalLineTextStyle = mainTextStyle,
-                                accompanimentLineTextStyle = mainTextStyle.copy(
-                                    fontSize = if (floatingLyrics) translationSize else 18.sp,
-                                ),
+                                accompanimentLineTextStyle = accompanimentTextStyle,
                                 translationLineTextStyle = translationTextStyle,
                                 offset = focusOffset,
                                 keepAliveZone = keepAliveZone,
@@ -914,6 +925,19 @@ internal fun IncomingLyricLayer(
     val motionBoundaries = remember(lines) { lyricMotionBoundaries(lines) }
     var lyricWidthPx by remember(lines) { mutableIntStateOf(initialWidthPx) }
     var rowStagger by remember(lines) { mutableStateOf<LyricRowStagger?>(null) }
+    val accompanimentTextStyle = remember(normalTextStyle, translationTextStyle, showUpcomingLine) {
+        val fontSize = if (normalTextStyle.fontSize.isSp && translationTextStyle.fontSize.isSp) {
+            minOf(translationTextStyle.fontSize.value, normalTextStyle.fontSize.value).sp
+        } else if (showUpcomingLine == null) {
+            18.sp
+        } else {
+            translationTextStyle.fontSize
+        }
+        normalTextStyle.copy(
+            fontSize = fontSize,
+            fontWeight = translationTextStyle.fontWeight ?: normalTextStyle.fontWeight,
+        )
+    }
     val listState = remember(lines) {
         val initialIndex = lyricFocusLineIndex(lines, position().toInt(), accompanimentOwners)
         val initialScrollOffset = if (mainLyricAnchor == null || lyricWidthPx <= 0) 0 else {
@@ -921,6 +945,7 @@ internal fun IncomingLyricLayer(
                 lines[initialIndex], lyricData.isVerbatim, normalTextStyle, romanizationEnabled,
                 lyricWidthPx, textMeasurer, density, mainLyricAnchor,
                 liftEnabled = liftEnabled, longToneEnabled = longToneEnabled,
+                accompanimentStyle = accompanimentTextStyle,
             ).roundToInt()
         }
         LazyListState(
@@ -967,7 +992,7 @@ internal fun IncomingLyricLayer(
     }
     LifecycleStartedEffect(
         listState, mainLyricAnchor, density, textMeasurer, lyricData.isVerbatim,
-        normalTextStyle, romanizationEnabled, lyricOffset, liftEnabled, longToneEnabled,
+        normalTextStyle, accompanimentTextStyle, romanizationEnabled, lyricOffset, liftEnabled, longToneEnabled,
     ) {
         rowStagger = null
         var previousIndex: Int? = null
@@ -979,6 +1004,7 @@ internal fun IncomingLyricLayer(
                         lines[index], lyricData.isVerbatim, normalTextStyle, romanizationEnabled,
                         width, textMeasurer, density, mainLyricAnchor,
                         liftEnabled = liftEnabled, longToneEnabled = longToneEnabled,
+                        accompanimentStyle = accompanimentTextStyle,
                     ).roundToInt()
                 }
                 val last = previousIndex
@@ -1010,9 +1036,7 @@ internal fun IncomingLyricLayer(
         modifier = modifier.onSizeChanged { lyricWidthPx = it.width },
         listModifier = Modifier.padding(vertical = rendererVerticalPadding).clipToBounds(),
         normalLineTextStyle = normalTextStyle,
-        accompanimentLineTextStyle = normalTextStyle.copy(
-            fontSize = if (showUpcomingLine == null) 18.sp else translationTextStyle.fontSize,
-        ),
+        accompanimentLineTextStyle = accompanimentTextStyle,
         translationLineTextStyle = translationTextStyle,
         offset = lyricOffset,
         keepAliveZone = 0.dp,
@@ -1034,14 +1058,15 @@ internal fun IncomingLyricLayer(
     )
 }
 
-private fun ISyncedLine.hasTimedVocals(): Boolean = this is KaraokeLine.MainKaraokeLine &&
-    (syllables.isNotEmpty() || accompanimentLines?.any { it.syllables.isNotEmpty() } == true)
+private fun ISyncedLine.hasTimedVocals(): Boolean = this is KaraokeLine &&
+    (syllables.isNotEmpty() ||
+        (this as? KaraokeLine.MainKaraokeLine)?.accompanimentLines?.any { it.syllables.isNotEmpty() } == true)
 
 private fun timedLyricRenderWindows(
     lines: List<ISyncedLine>,
     hasKaraoke: Boolean,
 ): List<KaraokeRenderTimeWindow?> = if (hasKaraoke) {
-    lines.map { line -> (line as? KaraokeLine.MainKaraokeLine)?.let(::karaokeRenderTimeWindow) }
+    lines.map { line -> (line as? KaraokeLine)?.let(::karaokeRenderTimeWindow) }
 } else emptyList()
 
 private fun hasVisibleTimedVocals(
@@ -1072,11 +1097,12 @@ internal fun mainLyricAnchorOffset(
     preparedLine: PreparedLine? = null,
     liftEnabled: Boolean = true,
     longToneEnabled: Boolean = true,
+    accompanimentStyle: TextStyle = style.copy(fontSize = 18.sp),
 ): Float = with(density) {
     val textWidth = (widthPx - 2 * 16.dp.roundToPx()).coerceAtLeast(1)
     if (line is KaraokeLine && isVerbatim) {
         val prepared = preparedLine ?: preparePlayerKaraokeLine(
-            line, textMeasurer, style, style.copy(fontSize = 18.sp), lyricPhoneticStyle(style),
+            line, textMeasurer, style, accompanimentStyle, lyricPhoneticStyle(style),
             style, textWidth.toFloat(), density.density, showPhonetic, density.fontScale,
         )
         return 8.dp.toPx() + playerKaraokePrimaryAnchor(
@@ -1172,14 +1198,56 @@ internal fun lyricAccompanimentOwners(lines: List<ISyncedLine>): Map<Int, Int> {
     }
 }
 
+private const val MaxConcurrentActiveLyricLines = 4
+
 internal fun activeMainLyricLineIndices(
     lines: List<ISyncedLine>,
     positionMs: Int,
     accompanimentToMainMap: Map<Int, Int> = lyricAccompanimentOwners(lines),
-): List<Int> = latestMainLyricLineIndices(lines, positionMs).filter { index ->
-    positionMs < lines[index].effectiveMainEnd() || accompanimentToMainMap.any { (accompanimentIndex, owner) ->
-        val accompaniment = lines[accompanimentIndex]
-        owner == index && positionMs >= accompaniment.start && positionMs < accompaniment.end
+): List<Int> {
+    fun hasActiveStandaloneAccompaniment(mainIndex: Int): Boolean =
+        accompanimentToMainMap.any { (accompanimentIndex, owner) ->
+            val accompaniment = lines[accompanimentIndex]
+            owner == mainIndex && positionMs >= accompaniment.start && positionMs < accompaniment.end
+        }
+
+    fun isLineActive(index: Int): Boolean =
+        positionMs < lines[index].effectiveMainEnd() || hasActiveStandaloneAccompaniment(index)
+
+    val latestSet = latestMainLyricLineIndices(lines, positionMs).filter(::isLineActive).toMutableSet()
+
+    // Allow multiple concurrent word-timed main lines (same side or opposite sides) to remain
+    // highlighted and anchor the viewport together until earlier lines finish singing.
+    val hasCompletedLaterSameSide = BooleanArray(lines.size)
+    var completedLeft = false
+    var completedRight = false
+    for (index in lines.indices.reversed()) {
+        val line = lines[index]
+        if (line is KaraokeLine.AccompanimentKaraokeLine) continue
+        val rightAligned = (line as? KaraokeLine)?.alignment == KaraokeAlignment.End
+        hasCompletedLaterSameSide[index] = if (rightAligned) completedRight else completedLeft
+        if (line.start <= positionMs && !isLineActive(index)) {
+            if (rightAligned) completedRight = true else completedLeft = true
+        }
+    }
+
+    lines.forEachIndexed { index, line ->
+        if (line !is KaraokeLine.MainKaraokeLine || line.syllables.isEmpty()) return@forEachIndexed
+        if (line.start > positionMs || !isLineActive(index)) return@forEachIndexed
+        if (hasCompletedLaterSameSide[index]) {
+            val stillSinging = line.syllables.any { positionMs >= it.start && positionMs < it.end } ||
+                line.accompanimentLines.orEmpty().any { positionMs >= it.start && positionMs < it.end } ||
+                hasActiveStandaloneAccompaniment(index)
+            if (!stillSinging) return@forEachIndexed
+        }
+        latestSet.add(index)
+    }
+
+    val sorted = latestSet.sorted()
+    return if (sorted.size > MaxConcurrentActiveLyricLines) {
+        sorted.takeLast(MaxConcurrentActiveLyricLines)
+    } else {
+        sorted
     }
 }
 
@@ -1206,12 +1274,13 @@ internal fun lyricQuietIntervals(
         replacedAt[index] = replaced
         if (rightAligned) nextRight = minOf(nextRight, line.start)
         else nextLeft = minOf(nextLeft, line.start)
-        val end = minOf(line.end, replaced)
+        val isTimedWordLine = line is KaraokeLine.MainKaraokeLine && line.syllables.isNotEmpty()
+        val end = if (isTimedWordLine) line.end else minOf(line.end, replaced)
         if (line.start < end) vocals += (line.start until end)
         if (line is KaraokeLine.MainKaraokeLine) {
             for (accompaniment in line.accompanimentLines.orEmpty()) {
                 // Attached voices may start before the lead or follow it after a gap.
-                val accompanimentEnd = minOf(accompaniment.end, replaced)
+                val accompanimentEnd = if (isTimedWordLine) accompaniment.end else minOf(accompaniment.end, replaced)
                 if (accompaniment.start < accompanimentEnd) {
                     vocals += (accompaniment.start until accompanimentEnd)
                 }

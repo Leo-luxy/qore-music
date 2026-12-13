@@ -10,8 +10,8 @@ object QRCParser : ILyricsParser {
 
     // QRC 行正则：[起始毫秒,持续毫秒]后续内容
     private val QRC_LINE_REGEX = Regex("""^\[(\d+),(\d+)\](.*)$""")
-    // QRC 字词正则：文本(起始毫秒,持续毫秒) —— 注意文本在括号前面
-    private val QRC_SYLLABLE_REGEX = Regex("""([^\(\)]*)\((\d+),(\d+)\)""")
+    // QRC 字词时间戳正则：(起始毫秒,持续毫秒) —— 允许文本中出现字面括号，如 (20 30 45%)
+    private val QRC_TIMESTAMP_REGEX = Regex("""\((\d+),(\d+)\)""")
     private val BG_LINE_REGEX = Regex("""^\[bg:(.*)\](.*)$""")
     private val translationLineRegex = "\\[(\\d{2}):(\\d{2})[.:](\\d{2,3})\\].*".toRegex()
 
@@ -32,7 +32,7 @@ object QRCParser : ILyricsParser {
     override fun canParse(content: String): Boolean {
         // QRC 特征：行首是 [数字,数字]，且包含 文本(数字,数字) 的结构
         val lineTimeRegex = """^\[\d+,\d+\]""".toRegex()
-        val wordTimeRegex = """[^\(\)]+\(\d+,\d+\)""".toRegex()
+        val wordTimeRegex = """.+\(\d+,\d+\)""".toRegex()
 
         return content.lineSequence()
             .map { it.trim() }
@@ -109,13 +109,7 @@ object QRCParser : ILyricsParser {
 
             val match = QRC_LINE_REGEX.find(line) ?: continue
 
-            // 参考Kugou：防止时间戳回退
-            var lineStart = match.groupValues[1].toInt()
-            if (lastLineStartTime != -1 && lineStart <= lastLineStartTime) {
-                lineStart = lastLineStartTime + 3
-            }
-            lastLineStartTime = lineStart
-
+            val lineStart = match.groupValues[1].toInt()
             val contentPart = match.groupValues[3]
             val rawSyllables = parseSyllablesAndMergeColons(contentPart, lineStart)
 
@@ -139,7 +133,7 @@ object QRCParser : ILyricsParser {
             }
         }
 
-        return resultLines
+        return resultLines.sortedBy { it.start }
     }
 
     private fun parseBackgroundLine(line: String): KaraokeLine.AccompanimentKaraokeLine? {
@@ -158,48 +152,91 @@ object QRCParser : ILyricsParser {
     }
 
     /**
-     * 针对 QRC 格式 (文本在时间标签前) 定制的解析方式：先提取Token，再将冒号合并至前一个音节
+     * 针对 QRC 格式 (文本在时间标签前) 定制的解析方式：按时间戳扫描提取 Token，
+     * 保留字面括号并合并零时长独立括号与冒号，同时准确识别绝对/相对时间戳。
      */
-private fun parseSyllablesAndMergeColons(
+    private fun parseSyllablesAndMergeColons(
         content: String,
         baseStartTime: Int
     ): List<KaraokeSyllable> {
         data class TempToken(val offset: Int, val duration: Int, val text: String)
 
         val tokens = mutableListOf<TempToken>()
+        var cursor = 0
 
-        for (m in QRC_SYLLABLE_REGEX.findAll(content)) {
-            val text = m.groupValues[1]
-            val offset = m.groupValues[2].toIntOrNull() ?: 0
-            val duration = m.groupValues[3].toIntOrNull() ?: 0
+        for (m in QRC_TIMESTAMP_REGEX.findAll(content)) {
+            val text = content.substring(cursor, m.range.first)
+            val offset = m.groupValues[1].toIntOrNull() ?: 0
+            val duration = m.groupValues[2].toIntOrNull() ?: 0
+            cursor = m.range.last + 1
 
             if (text.isNotEmpty()) {
                 tokens.add(TempToken(offset, duration, text))
             }
         }
+        if (cursor < content.length && tokens.isNotEmpty()) {
+            val trailing = content.substring(cursor)
+            val last = tokens.last()
+            tokens[tokens.lastIndex] = last.copy(text = last.text + trailing)
+        }
 
         if (tokens.isEmpty()) return emptyList()
 
-        val useAbsoluteTime = tokens.isNotEmpty() && tokens[0].offset >= baseStartTime
+        val firstOffset = tokens[0].offset
+        val useAbsoluteTime = baseStartTime <= 0 ||
+            firstOffset >= baseStartTime - minOf(baseStartTime / 2, 2_000)
 
         val mergedSyllables = mutableListOf<KaraokeSyllable>()
-        var i = 0
-        while (i < tokens.size) {
-            val current = tokens[i]
-            val next = tokens.getOrNull(i + 1)
+        var pendingOpenPrefix = ""
+        var pendingOpenStart = Int.MAX_VALUE
+        var pendingOpenEnd = Int.MIN_VALUE
 
+        for (index in tokens.indices) {
+            val current = tokens[index]
             val startTime = if (useAbsoluteTime) current.offset else baseStartTime + current.offset
+            val endTime = startTime + current.duration
 
-            if (next != null && (next.text == "：" || next.text == ":")) {
-                val nextStartTime = if (useAbsoluteTime) next.offset else baseStartTime + next.offset
-                val mergedStart = minOf(startTime, nextStartTime)
-                val mergedEnd = maxOf(startTime + current.duration, nextStartTime + next.duration)
-                mergedSyllables.add(KaraokeSyllable(current.text + next.text, mergedStart, mergedEnd))
-                i += 2
+            if ((current.text == "(" || current.text == "（") && current.duration == 0 && index < tokens.lastIndex) {
+                pendingOpenPrefix += current.text
+                pendingOpenStart = minOf(pendingOpenStart, startTime)
+                pendingOpenEnd = maxOf(pendingOpenEnd, endTime)
+                continue
+            }
+
+            val tokenText = if (pendingOpenPrefix.isNotEmpty()) {
+                val combined = pendingOpenPrefix + current.text
+                pendingOpenPrefix = ""
+                combined
             } else {
-                val e = startTime + current.duration
-                mergedSyllables.add(KaraokeSyllable(current.text, startTime, e))
-                i++
+                current.text
+            }
+            val tokenStart = if (pendingOpenStart != Int.MAX_VALUE) {
+                val minStart = minOf(pendingOpenStart, startTime)
+                pendingOpenStart = Int.MAX_VALUE
+                minStart
+            } else {
+                startTime
+            }
+            val tokenEnd = if (pendingOpenEnd != Int.MIN_VALUE) {
+                val maxEnd = maxOf(pendingOpenEnd, endTime)
+                pendingOpenEnd = Int.MIN_VALUE
+                maxEnd
+            } else {
+                endTime
+            }
+
+            val isTrailingMarker = tokenText == "：" || tokenText == ":" ||
+                ((tokenText == ")" || tokenText == "）") && current.duration == 0)
+
+            if (isTrailingMarker && mergedSyllables.isNotEmpty()) {
+                val prev = mergedSyllables.last()
+                mergedSyllables[mergedSyllables.lastIndex] = KaraokeSyllable(
+                    content = prev.content + tokenText,
+                    start = minOf(prev.start, tokenStart),
+                    end = maxOf(prev.end, tokenEnd),
+                )
+            } else {
+                mergedSyllables.add(KaraokeSyllable(tokenText, tokenStart, tokenEnd))
             }
         }
         return mergedSyllables

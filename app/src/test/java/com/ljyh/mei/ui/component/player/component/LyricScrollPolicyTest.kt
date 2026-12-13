@@ -525,6 +525,38 @@ class LyricScrollPolicyTest {
         }
     }
 
+    @Test
+    fun concurrentSameSideTimedWordLinesStayActiveTogetherAndAnchorAtEarliestUnfinishedLine() {
+        val parallel = listOf(
+            timedLine(34_000, 38_000, KaraokeAlignment.Start), // 从来没有爱过那么认真
+            timedLine(35_000, 36_200, KaraokeAlignment.Start), // 所以爱错
+            timedLine(36_000, 39_500, KaraokeAlignment.Start), // 我从哪里起飞
+            timedLine(39_500, 41_500, KaraokeAlignment.Start), // 从哪里
+        )
+
+        assertEquals(listOf(0, 1), activeMainLyricLineIndices(parallel, 35_200))
+        assertEquals(0, lyricFocusLineIndex(parallel, 35_200))
+
+        // At 36.5s, line 0 and line 2 are still singing concurrently while line 1 already ended.
+        assertEquals(listOf(0, 2), activeMainLyricLineIndices(parallel, 36_500))
+        assertEquals(0, lyricFocusLineIndex(parallel, 36_500))
+
+        // Once line 0 finishes at 38.0s, viewport advances to line 2 instead of jumping backwards.
+        assertEquals(listOf(2), activeMainLyricLineIndices(parallel, 38_200))
+        assertEquals(2, lyricFocusLineIndex(parallel, 38_200))
+
+        // Only the pre-song intro (0 until 34_000) is a quiet interval; no spurious gap inside parallel lines.
+        assertEquals(listOf(0 until 34_000), lyricQuietIntervals(parallel))
+
+        // A short overlapping line inside a long lead line must not clip the lead line and create a fake quiet gap.
+        val overlappedWithShortInset = listOf(
+            timedLine(1_000, 10_000, KaraokeAlignment.Start),
+            timedLine(2_000, 3_000, KaraokeAlignment.Start),
+            timedLine(10_500, 12_000, KaraokeAlignment.Start),
+        )
+        assertTrue(lyricQuietIntervals(overlappedWithShortInset).isEmpty())
+    }
+
     private fun mainLine(
         alignment: KaraokeAlignment,
         start: Int,

@@ -407,7 +407,10 @@ internal fun PlayerLyricsView(
                     key = { index, line -> "${line.start}-${line.end}-$index" }
                 ) { index, line ->
                     val isCurrentFocusLine by remember(lyricsFocusState, index) {
-                        derivedStateOf { index in lyricsFocusState.value.allIndices }
+                        derivedStateOf {
+                            val active = lyricsFocusState.value.allIndices
+                            index in active || (active.size > 1 && index in active.first()..active.last())
+                        }
                     }
                     val visibleInFloatingWindow = if (showUpcomingLine == null) true else {
                         val visible by remember(lyricsFocusState, index) {
@@ -513,77 +516,79 @@ internal fun PlayerLyricsView(
 
                         when (line) {
                             is KaraokeLine -> {
-                                if (line is KaraokeLine.MainKaraokeLine) {
-                                    PlayerLyricsLineItem(
-                                        isFocused = isCurrentFocusLine,
-                                        isRightAligned = isVisualRightAligned,
-                                        onLineClicked = { onLineClicked(line) },
-                                        onLinePressed = { onLinePressed(line) },
-                                        blurRadius = targetBlurRadius,
-                                        inactiveBrightness = inactiveRowBrightness,
-                                        blendMode = stableBlendMode,
-                                        isInteractive = isInteractive,
-                                    ) {
-                                        if (!isVerbatim) {
-                                            // Pronunciation wraps LRC in KaraokeLine without adding word timing.
-                                            LineSyncedPhoneticText(
+                                val isAccompaniment = line is KaraokeLine.AccompanimentKaraokeLine
+                                val rowTextStyle = if (isAccompaniment) stableAccompanimentTextStyle else stableNormalTextStyle
+                                val rowColor = if (isAccompaniment) textColor.copy(alpha = 0.72f) else textColor
+                                PlayerLyricsLineItem(
+                                    isFocused = isCurrentFocusLine,
+                                    isRightAligned = isVisualRightAligned,
+                                    onLineClicked = { onLineClicked(line) },
+                                    onLinePressed = { onLinePressed(line) },
+                                    blurRadius = targetBlurRadius,
+                                    inactiveBrightness = inactiveRowBrightness,
+                                    blendMode = stableBlendMode,
+                                    isInteractive = isInteractive,
+                                ) {
+                                    if (!isVerbatim) {
+                                        // Pronunciation wraps LRC in KaraokeLine without adding word timing.
+                                        LineSyncedPhoneticText(
+                                            line = line,
+                                            isRightAligned = isVisualRightAligned,
+                                            textStyle = rowTextStyle,
+                                            translationTextStyle = translationTextStyle,
+                                            phoneticTextStyle = stablePhoneticTextStyle,
+                                            textColor = rowColor,
+                                            blendMode = stableBlendMode,
+                                            showTranslation = showTranslation,
+                                            showPhonetic = showPhonetic,
+                                        )
+                                    } else {
+                                        val window = remember(line, renderWindows, isCurrentLyrics) {
+                                            if (renderWindows != null && isCurrentLyrics) {
+                                                renderWindows.getOrNull(index)
+                                            } else karaokeRenderTimeWindow(line)
+                                        }
+                                        val lineTimeProvider = remember(window, renderTimeProvider) {
+                                            if (window == null) renderTimeProvider else {
+                                                // Reuse static row pixels; every active animation
+                                                // still receives the original playback clock.
+                                                val renderTime = derivedStateOf { window.sample(renderTimeProvider()) }
+                                                val provider: () -> Int = { renderTime.value }
+                                                provider
+                                            }
+                                        }
+                                        // Each row keeps the layout it entered with. Warmup supplies
+                                        // future rows instead of remeasuring already-visible text.
+                                        val precalculatedLayout = remember(layoutCache, isCurrentLyrics, index) {
+                                            if (isCurrentLyrics && !isAccompaniment) {
+                                                Snapshot.withoutReadObservation { layoutCache.value[index] }
+                                            } else null
+                                        }
+                                        CompositionLocalProvider(LocalTextStyle provides translationTextStyle) {
+                                            PlayerKaraokeLineText(
                                                 line = line,
-                                                isRightAligned = isVisualRightAligned,
-                                                textStyle = stableNormalTextStyle,
-                                                translationTextStyle = translationTextStyle,
+                                                modifier = if (isAccompaniment) Modifier.padding(horizontal = 16.dp) else Modifier,
+                                                currentTimeProvider = lineTimeProvider,
+                                                normalLineTextStyle = stableNormalTextStyle,
+                                                accompanimentLineTextStyle = stableAccompanimentTextStyle,
                                                 phoneticTextStyle = stablePhoneticTextStyle,
-                                                textColor = textColor,
+                                                activeColor = rowColor,
                                                 blendMode = stableBlendMode,
+                                                showDebugRectangles = showDebugRectangles,
                                                 showTranslation = showTranslation,
                                                 showPhonetic = showPhonetic,
+                                                glowEnabled = glowEnabled,
+                                                liftEnabled = liftEnabled,
+                                                longToneEnabled = longToneEnabled,
+                                                precalculatedLayout = precalculatedLayout,
+                                                translationTextStyle = translationTextStyle,
+                                                textMeasurer = textMeasurer,
+                                                hdrAccent = settledAccent?.takeIf {
+                                                    !isAccompaniment && isCurrentFocusLine && isCurrentLyrics
+                                                },
+                                                isSelected = isCurrentFocusLine,
+                                                accompanimentSpacing = accompanimentSpacing,
                                             )
-                                        } else {
-                                            val window = remember(line, renderWindows, isCurrentLyrics) {
-                                                if (renderWindows != null && isCurrentLyrics) {
-                                                    renderWindows.getOrNull(index)
-                                                } else karaokeRenderTimeWindow(line)
-                                            }
-                                            val lineTimeProvider = remember(window, renderTimeProvider) {
-                                                if (window == null) renderTimeProvider else {
-                                                    // Reuse static row pixels; every active animation
-                                                    // still receives the original playback clock.
-                                                    val renderTime = derivedStateOf { window.sample(renderTimeProvider()) }
-                                                    val provider: () -> Int = { renderTime.value }
-                                                    provider
-                                                }
-                                            }
-                                            // Each row keeps the layout it entered with. Warmup supplies
-                                            // future rows instead of remeasuring already-visible text.
-                                            val precalculatedLayout = remember(layoutCache, isCurrentLyrics, index) {
-                                                if (isCurrentLyrics) {
-                                                    Snapshot.withoutReadObservation { layoutCache.value[index] }
-                                                } else null
-                                            }
-                                            CompositionLocalProvider(LocalTextStyle provides translationTextStyle) {
-                                                PlayerKaraokeLineText(
-                                                    line = line,
-                                                    currentTimeProvider = lineTimeProvider,
-                                                    normalLineTextStyle = stableNormalTextStyle,
-                                                    accompanimentLineTextStyle = stableAccompanimentTextStyle,
-                                                    phoneticTextStyle = stablePhoneticTextStyle,
-                                                    activeColor = textColor,
-                                                    blendMode = stableBlendMode,
-                                                    showDebugRectangles = showDebugRectangles,
-                                                    showTranslation = showTranslation,
-                                                    showPhonetic = showPhonetic,
-                                                    glowEnabled = glowEnabled,
-                                                    liftEnabled = liftEnabled,
-                                                    longToneEnabled = longToneEnabled,
-                                                    precalculatedLayout = precalculatedLayout,
-                                                    translationTextStyle = translationTextStyle,
-                                                    textMeasurer = textMeasurer,
-                                                    hdrAccent = settledAccent?.takeIf {
-                                                        isCurrentFocusLine && isCurrentLyrics
-                                                    },
-                                                    isSelected = isCurrentFocusLine,
-                                                    accompanimentSpacing = accompanimentSpacing,
-                                                )
-                                            }
                                         }
                                     }
                                 }
@@ -707,7 +712,7 @@ private fun PlayerLyricsLineItem(
 
 @Composable
 private fun LineSyncedPhoneticText(
-    line: KaraokeLine.MainKaraokeLine,
+    line: KaraokeLine,
     isRightAligned: Boolean,
     textStyle: TextStyle,
     translationTextStyle: TextStyle,

@@ -496,6 +496,7 @@
     <string name="lyrics_style_skyline">Skyline</string>
     <string name="lyrics_content">Content</string>
     <string name="lyrics_translation">Translation</string>
+    <string name="lyrics_translation_short">Tr</string>
     <string name="lyrics_romanization">Romanization</string>
     <string name="lyrics_animation">Animation</string>
     <string name="lyrics_glow">Focused-line glow</string>
@@ -889,6 +890,7 @@
     <string name="lyric_selection_empty">No lyric sources found</string>
     <string name="lyric_selection_delay">Lyric delay</string>
     <string name="lyric_selection_offset">%1$+.1f s</string>
+    <string name="lyric_selection_offset_zero">0.0 s</string>
     <string name="lyric_selection_earlier">−0.5 s</string>
     <string name="lyric_selection_later">+0.5 s</string>
     <string name="lyric_selection_delay_hint">Negative is earlier, positive is later. Saved for this song.</string>

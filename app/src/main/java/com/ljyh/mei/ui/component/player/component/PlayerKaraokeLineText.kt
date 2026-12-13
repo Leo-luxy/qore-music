@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ljyh.mei.utils.lyric.KaraokeFirstSyllableLiftLeadMs
 import com.ljyh.mei.utils.lyric.KaraokeSyllableLiftSettleMs
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeAlignment
 import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeLine
@@ -116,6 +117,9 @@ private fun glowShadow(color: Color, intensity: Float): Shadow {
     if (color == defaultGlowColor && step < defaultGlowShadows.size) return defaultGlowShadows[step]
     return Shadow(color = color, offset = Offset.Zero, blurRadius = step.toFloat() / GlowBlurStepsPerPx)
 }
+
+internal fun effectiveSyllableLiftStart(syllableStart: Int, lineFirstStart: Int): Int =
+    if (syllableStart <= lineFirstStart) syllableStart - KaraokeFirstSyllableLiftLeadMs else syllableStart
 
 // Sample the layer spring from media time so seeking does not retain a previous transform.
 internal fun karaokeLiftOffset(progress: Float): Float {
@@ -201,6 +205,7 @@ private class PlayerKaraokeRow(
     liftEnabled: Boolean,
     longToneEnabled: Boolean,
     measureWrappedInk: Boolean,
+    private val lineFirstStart: Int,
     inkBounds: (TextLayoutResult) -> AndroidRect,
 ) {
     private class Phonetic(val layout: TextLayoutResult, val x: Float)
@@ -317,16 +322,22 @@ private class PlayerKaraokeRow(
                 val sharedLift = when {
                     !lift -> 0f
                     // commonSource compares ProfileAnimationUnit, including its exact start.
-                    group.commonSource -> liftOffsetAt(time, group.animationUnits.single().timing.start)
+                    group.commonSource -> liftOffsetAt(
+                        time,
+                        effectiveSyllableLiftStart(group.animationUnits.single().timing.start, lineFirstStart),
+                    )
                     else -> Float.NaN
                 }
                 val staticText = group.staticText
                 if (!hdrMaskOnly && !debug && staticText != null && !staggeredLift && scaleAmplitude == 0f && !glow) {
                     val liftOffset = when {
                         !sharedLift.isNaN() -> sharedLift
-                        group.animationUnits.all { time <= it.timing.start } -> 0f
                         group.animationUnits.all {
-                            time.toLong() - it.timing.start >= KaraokeSyllableLiftSettleMs
+                            time <= effectiveSyllableLiftStart(it.timing.start, lineFirstStart)
+                        } -> 0f
+                        group.animationUnits.all {
+                            time.toLong() - effectiveSyllableLiftStart(it.timing.start, lineFirstStart) >=
+                                KaraokeSyllableLiftSettleMs
                         } -> -SyllableLiftPx
                         else -> Float.NaN
                     }
@@ -358,7 +369,9 @@ private class PlayerKaraokeRow(
                     val glowMotion = if (groupGlow) sharedGlow else motion
                     if (hdrMaskOnly && glowMotion <= 0f) return@forEachIndexed
 
-                    val liftOffset = if (sharedLift.isNaN()) liftOffsetAt(time, unit.text.animation.start) else sharedLift
+                    val liftOffset = if (sharedLift.isNaN()) {
+                        liftOffsetAt(time, effectiveSyllableLiftStart(unit.text.animation.start, lineFirstStart))
+                    } else sharedLift
                     val glyphLift = if (staggeredLift) -SyllableLiftPx * motion else 0f
                     val position = unit.position.copy(y = unit.position.y + row.phoneticHeight + liftOffset + glyphLift)
                     val glyphScale = 1f + scaleAmplitude * motion
@@ -396,6 +409,7 @@ private fun layoutPlayerKaraokeRows(
     density: Density,
     liftEnabled: Boolean,
     longToneEnabled: Boolean,
+    lineFirstStart: Int = firstSyllableStart(rows),
 ): List<PlayerKaraokeRow> {
     val compactWrap = rows.size > 1 && rows.any { it.phoneticHeight > 0f }
     // Shaped text can be shared by slices on different visual rows.
@@ -408,7 +422,9 @@ private fun layoutPlayerKaraokeRows(
             text.inkBounds(brush)
         }
     }
-    val layout = rows.map { PlayerKaraokeRow(it, liftEnabled, longToneEnabled, compactWrap, ::inkBounds) }
+    val layout = rows.map {
+        PlayerKaraokeRow(it, liftEnabled, longToneEnabled, compactWrap, lineFirstStart, ::inkBounds)
+    }
     if (compactWrap) {
         val gap = with(density) { AnnotatedWrapGap.toPx() }
         var offset = 0f
@@ -466,6 +482,14 @@ private fun TextLayoutResult.inkBounds(paint: AndroidPaint): AndroidRect {
         bounds.bottom += ceil(lastBaseline - firstBaseline).toInt()
     }
 }
+
+private fun firstSyllableStart(rows: List<PreparedRow>): Int =
+    rows.asSequence()
+        .flatMap { it.runs.asSequence() }
+        .flatMap { it.groups.asSequence() }
+        .flatMap { it.animationUnits.asSequence() }
+        .minOfOrNull { it.timing.start }
+        ?: Int.MIN_VALUE
 
 private fun liftOffsetAt(time: Int, start: Int): Float =
     karaokeLiftOffset((time.toLong() - start).toFloat() / KaraokeSyllableLiftSettleMs)

@@ -99,7 +99,7 @@ object YRCParser : ILyricsParser {
             }
         }
 
-        return resultLines
+        return resultLines.sortedBy { it.start }
     }
 
     private fun parseCreditsLine(line: String): KaraokeLine.MainKaraokeLine? {
@@ -160,7 +160,9 @@ object YRCParser : ILyricsParser {
             cursor = textEnd
         }
         if (tokens.isEmpty()) return emptyList()
-        val useAbsoluteTime = tokens.isNotEmpty() && tokens[0].offset >= baseStartTime
+        val firstOffset = tokens[0].offset
+        val useAbsoluteTime = baseStartTime <= 0 ||
+            firstOffset >= baseStartTime - minOf(baseStartTime / 2, 2_000)
         val merged = mutableListOf<KaraokeSyllable>()
         var i = 0
         while (i < tokens.size) {
